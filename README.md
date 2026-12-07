@@ -38,7 +38,7 @@ line-persona 是一個最小可跑的 LINE 原生 AI 分身框架。你只要填
 |---|---|---|
 | 1 | **拿鑰匙** | 到 LINE Developers 開一個 Messaging API channel，複製 channel access token 與 channel secret |
 | 2 | **填三個檔** | `.env`（鑰匙＋要用哪個模型）、`persona/profile.md`（你的口吻）、`persona/knowledge.md`（你的資料） |
-| 3 | **跑起來、接對外** | `npm install && npm start`，再用 `tailscale funnel 3000` 拿一組 HTTPS 網址，LINE webhook 填 `<你的網址>/webhook` |
+| 3 | **跑起來、接對外** | 先 `npm install` 再 `npm start`（分兩行打），再用 `tailscale funnel 3000` 拿一組 HTTPS 網址，LINE webhook 填 `<你的網址>/webhook` |
 
 需要 **Node 18 以上**（程式直接用內建 `fetch`，18 以下會壞）。
 
@@ -53,7 +53,14 @@ line-persona 是一個最小可跑的 LINE 原生 AI 分身框架。你只要填
 - Channel access token
 - Channel secret
 
-接著在 Webhook URL 填入你的公開 HTTPS 網址，路徑要是 `/webhook`。
+第一次去的人照這個順序點：
+
+1. 用 LINE 帳號登入 [LINE Developers Console](https://developers.line.biz/console/)，建一個 Provider，再在裡面建 **Messaging API** channel。
+2. **Channel secret** 在 channel 的「Basic settings」分頁。
+3. **Channel access token** 在「Messaging API」分頁最下面，要先按「Issue」才會出現。
+4. 同一個「Messaging API」分頁：把 **Use webhook** 打開；再點「Auto-reply messages」旁的連結，到 LINE Official Account Manager 把**自動回應訊息關掉**（不關的話，你的分身回話之外還會多一句官方罐頭回覆）。
+
+Webhook URL 等第 5 步拿到公開 HTTPS 網址再回來填，路徑要是 `/webhook`。
 
 ### 2. 填 `.env`
 
@@ -62,6 +69,14 @@ line-persona 是一個最小可跑的 LINE 原生 AI 分身框架。你只要填
 ```powershell
 Copy-Item .env.example .env
 ```
+
+macOS／Linux：
+
+```bash
+cp .env.example .env
+```
+
+> 手上沒有付費的 LLM key、想先免費試？跳到下面〈雲端 vs 本地模型怎麼切〉的「本地 Ollama」，照那三行填。
 
 填入你的 LINE 與 LLM 設定：
 
@@ -100,9 +115,18 @@ curl http://localhost:3000/
 
 看到 `line-persona is running` 就代表本機服務已啟動。
 
+- Windows PowerShell 的 `curl` 其實是另一個指令，輸出會是一大串欄位；改打 `curl.exe http://localhost:3000/` 就只看到那一行。
+- `npm install` 最後出現「N vulnerabilities」是 npm 的套件安全提醒，**不是安裝失敗**；看到 `added … packages` 就是裝好了。
+- 回的**不是** `line-persona is running`（例如一整頁 HTML）＝ 3000 埠已經被你電腦上別的程式用掉，你連到的是別人。把 `.env` 的 `PORT` 改成別的數字（例如 `3100`），重開 `npm start`，後面的 3000 也一起換掉。
+
 ### 5. 把 webhook 對外
 
-推薦用 Tailscale Funnel，取得免費 HTTPS 網址：
+推薦用 Tailscale Funnel，取得免費 HTTPS 網址。第一次用要先：
+
+1. 到 [tailscale.com](https://tailscale.com/download) 下載安裝、登入（免費帳號即可）。
+2. 第一次跑 `tailscale funnel` 時，它會給你一個網址，要你到 Tailscale 後台把 Funnel 打開；開完再跑一次。
+
+然後：
 
 ```powershell
 tailscale funnel 3000
@@ -125,6 +149,16 @@ https://your-machine.your-tailnet.ts.net/webhook
 ```powershell
 ngrok http 3000
 ```
+
+## 卡住怎麼辦
+
+| 你看到的 | 多半是 | 怎麼辦 |
+|---|---|---|
+| LINE 後台按 Verify 失敗 | `.env` 的 `LINE_CHANNEL_SECRET` 沒填、貼錯或多了空白；或網址結尾少了 `/webhook` | 重貼 secret、重開 `npm start`；確認網址是 `https://…/webhook` |
+| Verify 綠燈，但傳訊息 bot 已讀不回 | 「Use webhook」沒打開 | 回第 1 步第 4 點打開 |
+| 除了分身的話，還多一句官方罐頭回覆 | LINE Official Account 的自動回應沒關 | 回第 1 步第 4 點關掉 |
+| bot 回「LLM 尚未設定完成…」 | `.env` 的 `LLM_BASE_URL` 或 `LLM_MODEL` 是空的 | 填好、重開 `npm start` |
+| bot 回「大腦暫時沒有回應，請稍後再試。」 | 模型那端失敗（key 錯、額度用完、Ollama 沒開） | 看跑 `npm start` 那個視窗裡 `Brain failed:` 那一行，寫的就是真正原因 |
 
 ## 雲端 vs 本地模型怎麼切
 
