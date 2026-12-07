@@ -2,6 +2,14 @@
 
 > **填三個檔，就有一隻活在 LINE 上、講你的話、用你自己選的模型的 AI 分身。**
 
+**解決什麼問題：** 想要一隻用自己口吻、自己資料回話的 LINE 分身，但不想學一整套網頁平台、也不想把資料交給別人代管。
+
+- **三個檔就上線**：`.env`、`persona/profile.md`（口吻）、`persona/knowledge.md`（資料）
+- **模型隨你換**：OpenAI 相容的雲端、經 gateway 的 Gemini／Claude、xAI Grok，或本機 Ollama，只改 `.env`
+- **不會寫程式也能架**：叫你的 AI 讀 `AGENTS.md`，它會列出步驟帶你做
+- **選配用群組餵資料**：bot 在群組只收不回，之後再讓 AI 問過你更新知識（預設關閉）
+- **選配轉真人、多輪記憶**：看不懂的訊息開單通知真人；記憶只放記憶體、重啟就清（預設關閉）
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org/)
 [![Stars](https://img.shields.io/github/stars/zaxardery8011-design/line-persona?style=social)](https://github.com/zaxardery8011-design/line-persona/stargazers)
