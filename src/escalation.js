@@ -515,13 +515,23 @@ const FAILED_NOTIFY_ACK = '（我先記下來了，但目前還沒通知到店�
 const notificationQueues = new Map();
 
 function openNotifiedTicket(userId, question, media) {
-  // 同一人的並行追問等通知結果落盤，避免誤認舊單或蓋掉 follow_ups；其他人不等推播。
+  // 同一人的並行追問等通知完成，避免誤認舊單或蓋掉 follow_ups；其他人不等推播。
   const previous = notificationQueues.get(userId) || Promise.resolve();
   const run = previous.then(async () => {
     const { ticket, isNew } = await openTicket(userId, question, media);
     if (isNew) {
-      ticket.notify_result = await notifyResponders(ticket);
-      await writeTicket(ticket);
+      const outcome = await notifyResponders(ticket);
+      if (outcome.ok === 0) {
+        // 只補失敗記號；通知期間回答者可能已經存草稿、作答或加入追問。
+        // 重讀與寫入間仍有短暫競態；不為通知結果引入跨行程鎖。
+        const latest = await readTicket(ticket.id);
+        if (latest && latest.status === 'pending') {
+          latest.notify_result = outcome;
+          await writeTicket(latest);
+        }
+        // 本次回覆仍須保守，即使單子已解決或已不存在。
+        ticket.notify_result = outcome;
+      }
     }
     return ticket;
   });

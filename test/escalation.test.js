@@ -182,12 +182,61 @@ describe('escalation', () => {
       assert.deepStrictEqual(failures().map(f => f.reason), ['no_responder_configured']);
     });
 
+    for (const allFail of [false, true]) {
+      it(`preserves an answer sent by another module while the second notification completes (allFail=${allFail})`, async () => {
+        process.env.ESCALATION_PUSH_ATTEMPTS = '1';
+        const responder = sandbox.load('src/escalation.js');
+        let resolved;
+        useFetch(async (_url, init) => {
+          const { to } = JSON.parse(init.body);
+          if (to === 'Uresp2') {
+            const [ticket] = await responder.listTickets('pending');
+            resolved = await responder.resolve(ticket.id, '答案：三點前', 'Uresp1', { send: true });
+          }
+          return allFail && to !== 'Uasker'
+            ? fakeResponse({ ok: false, status: 400, text: 'denied' }) : fakeResponse();
+        });
+        assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${allFail ? FAILED_ACK : ACK}`);
+        assert.strictEqual(resolved.push_status, 'ok');
+        assert.deepStrictEqual(ticketOnDisk(resolved.id), resolved, 'notification completion must preserve the complete resolved ticket');
+        assert.deepStrictEqual(pushedTo(), ['Uresp1', 'Uresp2', 'Uasker']);
+      });
+    }
+
+    it('preserves a draft and external follow-up when recording total notification failure', async () => {
+      process.env.ESCALATION_PUSH_ATTEMPTS = '1';
+      const responder = sandbox.load('src/escalation.js');
+      let latest;
+      useFetch(async (_url, init) => {
+        if (JSON.parse(init.body).to === 'Uresp2') {
+          const [ticket] = await responder.listTickets('pending');
+          await responder.resolve(ticket.id, '草稿答案', 'Uresp1', { send: false });
+          latest = (await responder.openTicket('Uasker', '補充問題')).ticket;
+        }
+        return fakeResponse({ ok: false, status: 400, text: 'denied' });
+      });
+      assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${FAILED_ACK}`);
+      assert.deepStrictEqual(ticketOnDisk(latest.id), { ...latest, notify_result: { attempted: 2, ok: 0 } });
+    });
+
+    it('does not recreate a missing ticket after total notification failure', async () => {
+      process.env.ESCALATION_PUSH_ATTEMPTS = '1';
+      useFetch(async (_url, init) => {
+        if (JSON.parse(init.body).to === 'Uresp2') {
+          fs.renameSync(sandbox.path(ESC_DIR, ticketFiles()[0]), sandbox.path('retired-ticket.json'));
+        }
+        return fakeResponse({ ok: false, status: 400, text: 'denied' });
+      });
+      assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${FAILED_ACK}`);
+      assert.deepStrictEqual(ticketFiles(), []);
+    });
+
     for (const ok of [1, 2]) {
       it(`keeps the normal acknowledgement when ${ok} of two responders is notified`, async () => {
         useFetch(async (_url, init) => ok === 2 || JSON.parse(init.body).to === 'Uresp1'
           ? fakeResponse() : fakeResponse({ ok: false, status: 400, text: 'denied' }));
         assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${ACK}`);
-        assert.deepStrictEqual(ticketOnDisk(ticketFiles()[0]).notify_result, { attempted: 2, ok });
+        assert.strictEqual('notify_result' in ticketOnDisk(ticketFiles()[0]), false, 'successful notifications do not rewrite the ticket');
       });
     }
 

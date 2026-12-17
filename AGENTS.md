@@ -111,7 +111,7 @@ ESCALATION_NOTIFY_TO=Uxxxxxxxx,Uyyyyyyyy
 | `ESCALATION_PUSH_ATTEMPTS` | `3` | 每則 push 遇到網路錯誤、逾時或 LINE 5xx 時總共試幾次（最多 5；不是數字就用 3）。重試共用同一把 `X-Line-Retry-Key`，LINE 不會重複送達；其他 4xx（含 429）不重試。設 `1`＝不重試。用盡才算失敗，照樣寫收據。 |
 | `ESCALATION_PUSH_RETRY_MS` | `500` | 第一次重試前等幾毫秒，之後每次加倍（最多 `5000`；不是數字或小於 0 就用 500）。不管這兩個怎麼設，重試只在開始推送後 **10 秒內**開始（一次開單通知的所有回答者共用這 10 秒），過了就不再試、照樣寫收據：開單通知是在回覆提問者前送完的，reply token 只有 1 分鐘可用。 |
 
-> `.env.example` 已列出這幾個變數。全部留空＝轉真人關閉（`ESCALATION_ENABLED` 空就是關）；開了之後，其他變數留空是用上表的預設值，不是關掉那一項（例如有人收到通知時 `ESCALATION_ACK_TEXT` 留空照樣附內建那句、`ESCALATION_PUSH_ATTEMPTS` 留空＝試 3 次）。通知結果存於單子的 `notify_result: { attempted, ok }`，去重追問沿用結果、不再通知；沒有此欄位的舊單維持原有說法。要開就在 `.env` 照上表填值。
+> `.env.example` 已列出這幾個變數。全部留空＝轉真人關閉（`ESCALATION_ENABLED` 空就是關）；開了之後，其他變數留空是用上表的預設值，不是關掉那一項（例如有人收到通知時 `ESCALATION_ACK_TEXT` 留空照樣附內建那句、`ESCALATION_PUSH_ATTEMPTS` 留空＝試 3 次）。僅通知全敗時，重讀最新且仍為 pending 的單子，補存 `notify_result: { attempted, ok: 0 }`；已 resolved 或已不存在的單子不寫。至少一位收到通知時不為記結果重寫單子，避免蓋掉通知期間已存的答案或追問。去重追問沿用失敗記號、不再通知；沒有此欄位（含成功通知的新單與舊單）維持原有說法。要開就在 `.env` 照上表填值。
 
 轉診單寫在 `data/escalations/`，`data/` 已被 `.gitignore` 擋住，**不會進 git**。
 
