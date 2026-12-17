@@ -673,7 +673,7 @@ describe('server webhook', () => {
       const [ticket] = tickets();
       assert.deepStrictEqual(failures().map((f) => [f.reason, f.ticket_id]), [['no_responder_configured', ticket.id]]);
       assert.strictEqual(ticket.push_status, null);
-      assert.strictEqual(replyTo('rt-1'), `我這邊看不到圖片的內容，已經幫你轉給真人。\n\n${ACK}`, 'same as a text ticket with nobody configured');
+      assert.strictEqual(replyTo('rt-1'), '我這邊看不到圖片的內容，請改用文字描述。', 'no responder was notified');
 
       fs.rmSync(sandbox.path('data'), { recursive: true });
       sandbox.write('data', 'a file where the data directory should be');
@@ -681,6 +681,26 @@ describe('server webhook', () => {
 
       assert.strictEqual(replyTo('rt-2'), '我這邊看不到語音的內容，請改用文字描述。', 'never claims a handoff that did not happen');
       assert.ok(console.error.mock.calls.some((c) => /\[escalation\]/.test(String(c.arguments[0]))));
+    });
+
+    it('asks for text for every media event when all notifications fail, including a concurrent burst and later follow-up', async () => {
+      net.restore();
+      net = installFetch(async () => fakeResponse({ ok: false, status: 400, text: 'denied' }));
+      await boot({ ...ESCALATION_ON, ESCALATION_ACK_TEXT: '已通知店長' });
+      await webhook([mediaEvent('image', 'Ua', 'rt-1'), mediaEvent('image', 'Ua', 'rt-2'), mediaEvent('image', 'Ua', 'rt-3')]);
+      await webhook([mediaEvent('file', 'Ua', 'rt-4')]);
+
+      for (const token of ['rt-1', 'rt-2', 'rt-3']) {
+        assert.strictEqual(replyTo(token), '我這邊看不到圖片的內容，請改用文字描述。');
+      }
+      assert.strictEqual(replyTo('rt-4'), '我這邊看不到檔案的內容，請改用文字描述。');
+      const [ticket] = tickets();
+      assert.strictEqual(tickets().length, 1);
+      assert.strictEqual(ticket.status, 'pending');
+      assert.strictEqual(ticket.follow_ups.length, 3);
+      assert.deepStrictEqual(ticket.notify_result, { attempted: 2, ok: 0 });
+      assert.strictEqual(net.calls.length, 2);
+      assert.deepStrictEqual(failures().map(f => f.reason), ['push_failed', 'push_failed', 'all_push_failed']);
     });
 
     it('with escalation off: asks for a text description instead, and opens or sends nothing', async () => {

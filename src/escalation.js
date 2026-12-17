@@ -511,6 +511,36 @@ async function resolve(id, answer, responderId, options) {
 // ── 主線接點 ────────────────────────────────────────────────────────────
 
 const DEFAULT_ACK = '（已經幫你登記了，有答案會主動回你）';
+const FAILED_NOTIFY_ACK = '（我先記下來了，但目前還沒通知到店家，急的話請直接聯絡店家）';
+const notificationQueues = new Map();
+
+function openNotifiedTicket(userId, question, media) {
+  // 同一人的並行追問等通知完成，避免誤認舊單或蓋掉 follow_ups；其他人不等推播。
+  const previous = notificationQueues.get(userId) || Promise.resolve();
+  const run = previous.then(async () => {
+    const { ticket, isNew } = await openTicket(userId, question, media);
+    if (isNew) {
+      const outcome = await notifyResponders(ticket);
+      if (outcome.ok === 0) {
+        // 只補失敗記號；通知期間回答者可能已經存草稿、作答或加入追問。
+        // 重讀與寫入間仍有短暫競態；不為通知結果引入跨行程鎖。
+        const latest = await readTicket(ticket.id);
+        if (latest && latest.status === 'pending') {
+          latest.notify_result = outcome;
+          await writeTicket(latest);
+        }
+        // 本次回覆仍須保守，即使單子已解決或已不存在。
+        ticket.notify_result = outcome;
+      }
+    }
+    return ticket;
+  });
+  const settled = run.catch(() => {}).then(() => {
+    if (notificationQueues.get(userId) === settled) notificationQueues.delete(userId);
+  });
+  notificationQueues.set(userId, settled);
+  return run;
+}
 
 async function maybeEscalate(ctx, reply) {
   if (!isEnabled()) return reply;   // ← opt-in：關閉時原樣返回，不讀檔不寫檔不發訊息
@@ -524,10 +554,11 @@ async function maybeEscalate(ctx, reply) {
       return reply;
     }
 
-    const { ticket, isNew } = await openTicket(ctx.userId, ctx.text);
-    if (isNew) await notifyResponders(ticket);
+    const ticket = await openNotifiedTicket(ctx.userId, ctx.text);
 
-    const ack = process.env.ESCALATION_ACK_TEXT || DEFAULT_ACK;
+    const ack = ticket.notify_result && ticket.notify_result.ok === 0
+      ? FAILED_NOTIFY_ACK
+      : process.env.ESCALATION_ACK_TEXT || DEFAULT_ACK;
     return ack ? `${reply}\n\n${ack}` : reply;
   } catch (error) {
     // 選配模組壞掉不得拖垮主線回覆
@@ -539,7 +570,7 @@ async function maybeEscalate(ctx, reply) {
 // 私訊傳來的圖片／影片／語音／檔案（server.js 呼叫）：分身看不到內容（也不下載），
 // 所以不經 LLM、不看關鍵詞，直接開單。去重、通知、失敗紀錄跟上面同一套：
 // 同一人在去重窗口內連傳好幾張，只會併進同一張單、只通知一次，而且這些追問不會把單標成 urgent（見 openTicket）。
-// 成功回「notice + 登記話術」；沒開或開單失敗回 null，呼叫端改請對方用文字描述（不能說已經轉了）。
+// 成功回「notice + 登記話術」；沒開、開單失敗或無人收到通知回 null，呼叫端改請對方用文字描述（不能說已經轉了）。
 async function escalateMedia(ctx, notice) {
   if (!isEnabled()) return null;   // ← 關閉時不讀檔不寫檔不發訊息
 
@@ -549,8 +580,8 @@ async function escalateMedia(ctx, notice) {
       return null;
     }
 
-    const { ticket, isNew } = await openTicket(ctx.userId, ctx.text, true);
-    if (isNew) await notifyResponders(ticket);
+    const ticket = await openNotifiedTicket(ctx.userId, ctx.text, true);
+    if (ticket.notify_result && ticket.notify_result.ok === 0) return null;
 
     const ack = process.env.ESCALATION_ACK_TEXT || DEFAULT_ACK;
     return `${notice}\n\n${ack}`;
