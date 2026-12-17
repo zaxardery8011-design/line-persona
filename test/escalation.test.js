@@ -14,6 +14,7 @@ const TOKEN = 'test-token-not-real';
 const PUSH_URL = 'https://api.line.me/v2/bot/message/push';
 const ESC_DIR = 'data/escalations';
 const ACK = '（已經幫你登記了，有答案會主動回你）';
+const FAILED_ACK = '（我先記下來了，但目前還沒通知到店家，急的話請直接聯絡店家）';
 const TRIGGER_REPLY = '這題我不確定，幫你轉達真人。';
 
 const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
@@ -160,6 +161,57 @@ describe('escalation', () => {
       assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n已通知店長`);
     });
 
+    for (const configuredAck of [undefined, '', '已通知店長']) {
+      it(`uses the fixed failure sentence when all pushes fail (ACK=${JSON.stringify(configuredAck)})`, async () => {
+        if (configuredAck !== undefined) process.env.ESCALATION_ACK_TEXT = configuredAck;
+        useFetch(failHandler(400, 'denied'));
+
+        assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${FAILED_ACK}`);
+        const ticket = ticketOnDisk(ticketFiles()[0]);
+        assert.deepStrictEqual(ticket.notify_result, { attempted: 2, ok: 0 });
+        assert.strictEqual(ticket.status, 'pending');
+        assert.deepStrictEqual(failures().map(f => f.reason), ['push_failed', 'push_failed', 'all_push_failed']);
+      });
+    }
+
+    it('records zero configured responders and gives the fixed failure sentence', async () => {
+      process.env.ESCALATION_NOTIFY_TO = '';
+      assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${FAILED_ACK}`);
+      assert.deepStrictEqual(ticketOnDisk(ticketFiles()[0]).notify_result, { attempted: 0, ok: 0 });
+      assert.strictEqual(net.calls.length, 0);
+      assert.deepStrictEqual(failures().map(f => f.reason), ['no_responder_configured']);
+    });
+
+    for (const ok of [1, 2]) {
+      it(`keeps the normal acknowledgement when ${ok} of two responders is notified`, async () => {
+        useFetch(async (_url, init) => ok === 2 || JSON.parse(init.body).to === 'Uresp1'
+          ? fakeResponse() : fakeResponse({ ok: false, status: 400, text: 'denied' }));
+        assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${ACK}`);
+        assert.deepStrictEqual(ticketOnDisk(ticketFiles()[0]).notify_result, { attempted: 2, ok });
+      });
+    }
+
+    for (const success of [false, true]) {
+      it(`uses the persisted ${success ? 'successful' : 'failed'} notification on a follow-up after reloading`, async () => {
+        useFetch(success ? async () => fakeResponse() : failHandler(400, 'denied'));
+        const expected = `${TRIGGER_REPLY}\n\n${success ? ACK : FAILED_ACK}`;
+        assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), expected);
+        const count = net.calls.length;
+        esc = sandbox.load('src/escalation.js');
+        process.env.ESCALATION_ACK_TEXT = success ? '' : '已通知店長';
+        assert.strictEqual(await esc.maybeEscalate({ ...ctx, text: '再問一次' }, TRIGGER_REPLY), expected);
+        assert.strictEqual(net.calls.length, count, 'follow-ups never notify again');
+        assert.strictEqual(ticketOnDisk(ticketFiles()[0]).follow_up_count, 1);
+      });
+    }
+
+    it('preserves the normal sentence for an old ticket without notify_result', async () => {
+      seed('legacy.json', {});
+      assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${ACK}`);
+      assert.strictEqual(net.calls.length, 0);
+      assert.strictEqual('notify_result' in ticketOnDisk('legacy.json'), false);
+    });
+
     it('still appends the built-in sentence when ESCALATION_ACK_TEXT is empty (the .env.example line)', async () => {
       process.env.ESCALATION_ACK_TEXT = '';
       assert.strictEqual(await esc.maybeEscalate(ctx, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${ACK}`);
@@ -268,6 +320,28 @@ describe('escalation', () => {
   });
 
   describe('escalateMedia (images and files sent in a one-to-one chat)', () => {
+    it('returns null and persists failure for new media and a deduped text follow-up', async () => {
+      process.env.ESCALATION_ENABLED = '1';
+      process.env.ESCALATION_NOTIFY_TO = 'Uresp1,Uresp2';
+      process.env.ESCALATION_ACK_TEXT = '已通知店長';
+      useFetch(failHandler(400, 'denied'));
+      const ctx = { userId: 'Uasker', text: '[使用者傳了圖片]' };
+      assert.strictEqual(await esc.escalateMedia(ctx, '已經幫你轉給真人。'), null);
+      esc = sandbox.load('src/escalation.js');
+      assert.strictEqual(await esc.escalateMedia(ctx, '已經幫你轉給真人。'), null);
+      assert.strictEqual(await esc.maybeEscalate({ ...ctx, text: '再問' }, TRIGGER_REPLY), `${TRIGGER_REPLY}\n\n${FAILED_ACK}`);
+      assert.strictEqual(net.calls.length, 2);
+      assert.deepStrictEqual(ticketOnDisk(ticketFiles()[0]).notify_result, { attempted: 2, ok: 0 });
+      assert.deepStrictEqual(failures().map(f => f.reason), ['push_failed', 'push_failed', 'all_push_failed']);
+    });
+
+    it('keeps the normal media sentence for a legacy ticket and empty ACK', async () => {
+      process.env.ESCALATION_ENABLED = '1';
+      process.env.ESCALATION_ACK_TEXT = '';
+      seed('legacy.json', {});
+      assert.strictEqual(await esc.escalateMedia({ userId: 'Uasker', text: '[使用者傳了圖片]' }, '轉了'), `轉了\n\n${ACK}`);
+      assert.strictEqual(net.calls.length, 0);
+    });
     it('returns null without touching disk or network when switched off, and logs a missing userId when on', async () => {
       process.env.ESCALATION_NOTIFY_TO = 'Uresp1';
       assert.strictEqual(await esc.escalateMedia({ userId: 'Uasker', text: '[使用者傳了圖片]' }, '轉了'), null);
@@ -930,7 +1004,7 @@ describe('escalation', () => {
 
         const result = await esc.maybeEscalate({ userId: 'Uasker', text: '報價多少' }, TRIGGER_REPLY);
 
-        assert.strictEqual(result, `${TRIGGER_REPLY}\n\n${ACK}`, label);
+        assert.strictEqual(result, `${TRIGGER_REPLY}\n\n${FAILED_ACK}`, label);
         assert.ok(clock.elapsed() - before <= 10000, `${label}: took ${clock.elapsed() - before} ms`);
         assert.deepStrictEqual([...new Set(pushedTo())], ['Uresp1', 'Uresp2', 'Uresp3'], `${label}: every responder still gets a try`);
         assert.deepStrictEqual(failures().map((f) => f.reason), ['push_failed', 'push_failed', 'push_failed', 'all_push_failed'], label);
