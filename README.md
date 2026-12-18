@@ -11,7 +11,7 @@
 - **選配轉真人、多輪記憶**：看不懂的訊息開單通知真人；記憶只放記憶體、重啟就清（預設關閉）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org/)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
 [![Stars](https://img.shields.io/github/stars/zaxardery8011-design/line-persona?style=social)](https://github.com/zaxardery8011-design/line-persona/stargazers)
 
 line-persona 是一個最小可跑的 LINE 原生 AI 分身框架。你只要填 `.env`、改 `persona/profile.md` 和 `persona/knowledge.md`，就能把自己的基本資料接到 LINE bot，並自由切換雲端或本地 LLM。
@@ -40,7 +40,7 @@ line-persona 是一個最小可跑的 LINE 原生 AI 分身框架。你只要填
 | 2 | **填三個檔** | `.env`（鑰匙＋要用哪個模型）、`persona/profile.md`（你的口吻）、`persona/knowledge.md`（你的資料） |
 | 3 | **跑起來、接對外** | 先 `npm install` 再 `npm start`（分兩行打），再用 `tailscale funnel 3000` 拿一組 HTTPS 網址，LINE webhook 填 `<你的網址>/webhook` |
 
-需要 **Node 18 以上**（程式直接用內建 `fetch`，18 以下會壞）。
+需要 **Node 20 以上**（鎖檔中的 `@line/bot-sdk` 要求 Node 20 以上）。
 
 每一步的細節在下面〈5 分鐘上線〉；**完全不想碰終端機**的話，[白話使用手冊](使用手冊.md) 教你怎麼叫 AI（Claude Code／Codex）整套幫你做完。
 

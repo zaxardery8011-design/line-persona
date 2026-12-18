@@ -12,10 +12,10 @@
 //
 // **沒設 ESCALATION_ENABLED 時，maybeEscalate() / escalateMedia() 第一行就返回，不讀檔、不寫檔、不發訊息。**
 //
-// 下文三個「咽喉」註解裡的「真實事故」，出處是作者自己營運的 LINE bot（主腦實驗室，
+// 下文三個「咽喉」註解裡的「真實事故」，出處是作者自己營運的 LINE bot（LINE 官方帳號，
 // 非本框架的使用者回報）：26 筆待回覆卡單、最久 94.1 天。本模組是把那次修復抽成可選配的通用版。
 //
-// 零新相依：只用 Node 內建 fs / path / crypto / fetch（需要 Node 18+，與本專案一致）。
+// 零新相依：只用 Node 內建 fs / path / crypto / fetch（本專案需要 Node 20+）。
 //
 // CLI（回答者用）：
 //   node src/escalation.js list                         列出待回覆
