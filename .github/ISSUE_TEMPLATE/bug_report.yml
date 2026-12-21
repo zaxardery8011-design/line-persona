@@ -11,7 +11,7 @@ body:
         ⚠️ **請不要貼你的金鑰**：`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_CHANNEL_SECRET`、`LLM_API_KEY`
         貼 log 前請先把這些換成 `***`。
 
-        🔒 安全性問題（金鑰外洩風險、注入等）請**不要開這張表**，改寄 `zaxardery8011@gmail.com`。
+        🔒 安全性問題（金鑰外洩風險、注入等）請**不要開這張表**，請用 GitHub 的 [Private vulnerability reporting](https://github.com/zaxardery8011-design/line-persona/security/advisories/new) 回報。
 
         _Thanks for reporting. Please redact all tokens/keys before pasting logs._
 
