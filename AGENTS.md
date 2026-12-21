@@ -235,7 +235,7 @@ node src/absorb.js --commit        # 讀完了，標記為已讀（沒加這個�
 |---|---|---|
 | **① 使用者這邊的設定** | token 沒填、模型沒裝、`persona/profile.md` 空白、port 被佔 | **你自己解掉。** 不要開 issue。那是使用者的環境，不是框架的問題 |
 | **② 框架的 bug 或缺口** | 照手冊做了但行為跟手冊寫的不一樣；使用者要的東西框架真的沒有 | **引導使用者開 issue**，見下 |
-| **③ 安全問題** | 金鑰可能外洩、prompt injection、任何會傷到別人的事 | **不要開公開 issue。** 依 `CONTRIBUTING.md` 寄信，別把細節貼在公開的地方 |
+| **③ 安全問題** | 金鑰可能外洩、prompt injection、任何會傷到別人的事 | **不要開公開 issue。** 依 `SECURITY.md` 使用 GitHub Private vulnerability reporting 回報，別把細節貼在公開的地方 |
 
 ### ⚠️ 情況 ② 最重要的一條：不要自己硬改 `src/`
 
