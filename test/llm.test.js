@@ -87,6 +87,43 @@ describe('llm adapter chat()', () => {
       }
     });
 
+    it('retries once without temperature when a 400 names it', async () => {
+      const bodies = [];
+      globalThis.fetch = async (url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return bodies.length === 1
+          ? fakeResponse({
+            ok: false,
+            status: 400,
+            text: "Unsupported value: 'temperature' does not support 0.7 with this model. Only the default (1) value is supported."
+          })
+          : fakeResponse({ json: { choices: [{ message: { content: 'ok' } }] } });
+      };
+
+      assert.strictEqual(await chat(MESSAGES), 'ok');
+      assert.deepStrictEqual(bodies, [
+        { model: 'test-model', messages: MESSAGES, temperature: 0.7 },
+        { model: 'test-model', messages: MESSAGES }
+      ]);
+    });
+
+    it('does not retry other errors, and retries the temperature one only once', async () => {
+      const cases = [
+        { status: 400, text: 'model not found', calls: 1 },
+        { status: 429, text: 'temperature', calls: 1 },
+        { status: 400, text: 'temperature', calls: 2 }
+      ];
+      for (const { status, text, calls } of cases) {
+        let count = 0;
+        globalThis.fetch = async () => {
+          count += 1;
+          return fakeResponse({ ok: false, status, text });
+        };
+        await assert.rejects(() => chat(MESSAGES), new RegExp(`failed with ${status}: ${text}`));
+        assert.strictEqual(count, calls, `${status} ${text}`);
+      }
+    });
+
     it('throws with the status and a truncated body on a non-2xx answer', async () => {
       globalThis.fetch = async () => fakeResponse({ ok: false, status: 429, text: 'x'.repeat(900) });
 

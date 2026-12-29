@@ -38,7 +38,7 @@ data/                ── 執行期資料（groups.json 等），已 gitignore
    - 大腦選哪個：雲端（OpenAI / Gemini / Claude 的 API key）或本地（Ollama，免 key）
    - 分身的人設與知識：他是誰、做什麼、講話風格、要能回答哪些常見問題
 2. **建 `.env`**：`cp .env.example .env`（Windows：`Copy-Item .env.example .env`），填入上面拿到的值。
-   - 雲端範例：`LLM_BASE_URL=https://api.openai.com/v1`、`LLM_MODEL=gpt-4.1-mini`
+   - 雲端範例：`LLM_BASE_URL=https://api.openai.com/v1`、`LLM_MODEL=gpt-6-luna`
    - 本地範例：`LLM_BASE_URL=http://localhost:11434/v1`、`LLM_API_KEY` 留空、`LLM_MODEL=llama3.1`
 3. **改人設**：把使用者給的內容寫進 `persona/profile.md`（人格 + 邊界，務必含「不確定就說轉真人、不要亂編」）和 `persona/knowledge.md`（FAQ / 基本資訊）。
 4. **安裝啟動**：`npm install` → `npm start`。

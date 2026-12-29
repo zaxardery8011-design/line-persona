@@ -15,18 +15,22 @@ async function chat(messages) {
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const send = (payload) => fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.7
-    })
+    body: JSON.stringify(payload)
   });
 
+  // 有些推理型模型（例如 gpt-6-luna 的預設）只收預設溫度，帶 0.7 會回 400。
+  // 只有 400 而且錯誤訊息點名 temperature 時，才拿掉它重送一次；其他錯誤照舊往外丟。
+  let response = await send({ model, messages, temperature: 0.7 });
+  let body = response.ok ? '' : await response.text();
+  if (response.status === 400 && /temperature/i.test(body)) {
+    response = await send({ model, messages });
+    body = response.ok ? '' : await response.text();
+  }
+
   if (!response.ok) {
-    const body = await response.text();
     throw new Error(`LLM request failed with ${response.status}: ${body.slice(0, 500)}`);
   }
 
